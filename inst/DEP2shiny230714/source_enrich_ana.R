@@ -47,6 +47,13 @@ get_GOdata_Env <- function(){
   get(".GO_data_Env", envir = .GlobalEnv)
 }
 
+get_go_organism <- function(OrgDb) {
+  if ("get_organism" %in% getNamespaceExports("GOSemSim")) {
+    return(GOSemSim::get_organism(OrgDb))
+  }
+  clusterProfiler:::get_organism(OrgDb)
+}
+
 enrichGO <- function(gene,
                      OrgDb,
                      keyType = "ENTREZID",
@@ -153,7 +160,7 @@ enrichGO <- function(gene,
   }
 
   res@keytype <- keyType
-  res@organism <- get_organism(OrgDb)
+  res@organism <- get_go_organism(OrgDb)
   if(readable) {
     res <- setReadable(res, OrgDb)
   }
@@ -164,9 +171,13 @@ enrichGO <- function(gene,
   }
   return(res)
 }
-if(rlang::is_installed("clusterProfiler")){
-  environment(enrichGO) = asNamespace("clusterProfiler")
-  assignInNamespace("enrichGO", value = enrichGO, ns = "clusterProfiler")
+if (rlang::is_installed("clusterProfiler")) {
+  cp <- asNamespace("clusterProfiler")
+  if (exists("build_Anno", envir = cp, inherits = FALSE) &&
+      exists("enricher_internal", envir = cp)) {
+    environment(enrichGO) <- cp
+    assignInNamespace("enrichGO", value = enrichGO, ns = "clusterProfiler")
+  }
 }
 
 # library(org.Hs.eg.db)
@@ -184,7 +195,7 @@ my_get_GO_data <- function (OrgDb, ont, keytype)
       !is.null(ont2)) {
     org <- get("organism", envir = GO_Env)
     kt <- get("keytype", envir = GO_Env)
-    if (org == clusterProfiler:::get_organism(OrgDb) && keytype == kt && (ont ==
+    if (org == get_go_organism(OrgDb) && keytype == kt && (ont ==
                                                         ont2 || ont2 == "ALL") && exists("goAnno", envir = GO_Env,
                                                                                          inherits = FALSE)) {
       use_cached <- TRUE
@@ -242,7 +253,7 @@ my_get_GO_data <- function (OrgDb, ont, keytype)
     assign("goAnno", goAnno, envir = GO_Env)
     assign("keytype", keytype, envir = GO_Env)
     assign("ont", ont, envir = GO_Env)
-    assign("organism", clusterProfiler:::get_organism(OrgDb), envir = GO_Env)
+    assign("organism", get_go_organism(OrgDb), envir = GO_Env)
   }
   GO2GENE <- unique(goAnno[, c(2, 1)])
   GO_DATA <- clusterProfiler:::build_Anno(GO2GENE, clusterProfiler:::get_GO2TERM_table()) #大概3秒
